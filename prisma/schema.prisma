@@ -1,0 +1,264 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Tenant ───────────────────────────────────────────────────────────────────
+
+model Center {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  logoUrl     String?
+  address     String?
+  phone       String?
+  email       String?
+  clerkOrgId  String   @unique
+
+  // SaaS subscription
+  stripeCustomerId     String?  @unique
+  stripeSubscriptionId String?  @unique
+  stripePriceId        String?
+  subscriptionStatus   SubscriptionStatus @default(TRIALING)
+  trialEndsAt          DateTime?
+  currentPeriodEnd     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users      CenterUser[]
+  students   Student[]
+  teachers   Teacher[]
+  groups     Group[]
+  subjects   Subject[]
+  payments   Payment[]
+  attendances Attendance[]
+  receipts   Receipt[]
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+}
+
+// ─── Users / Roles ────────────────────────────────────────────────────────────
+
+model CenterUser {
+  id         String   @id @default(cuid())
+  clerkUserId String
+  centerId   String
+  role       UserRole @default(SECRETARY)
+
+  center     Center   @relation(fields: [centerId], references: [id], onDelete: Cascade)
+
+  createdAt  DateTime @default(now())
+
+  @@unique([clerkUserId, centerId])
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  SECRETARY
+  TEACHER
+  ACCOUNTANT
+}
+
+// ─── Students ─────────────────────────────────────────────────────────────────
+
+model Student {
+  id          String   @id @default(cuid())
+  centerId    String
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  parentName  String?
+  parentPhone String?
+  dateOfBirth DateTime?
+  address     String?
+  notes       String?
+  isActive    Boolean  @default(true)
+
+  center      Center   @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  enrollments Enrollment[]
+  payments    Payment[]
+  attendances Attendance[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([centerId])
+}
+
+// ─── Teachers ─────────────────────────────────────────────────────────────────
+
+model Teacher {
+  id          String   @id @default(cuid())
+  centerId    String
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  specialty   String?
+  salary      Float?
+  isActive    Boolean  @default(true)
+
+  center      Center   @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  groups      Group[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([centerId])
+}
+
+// ─── Subjects ─────────────────────────────────────────────────────────────────
+
+model Subject {
+  id       String  @id @default(cuid())
+  centerId String
+  name     String
+  color    String  @default("#6366f1")
+
+  center   Center  @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  groups   Group[]
+
+  createdAt DateTime @default(now())
+
+  @@index([centerId])
+}
+
+// ─── Groups / Classes ─────────────────────────────────────────────────────────
+
+model Group {
+  id          String   @id @default(cuid())
+  centerId    String
+  name        String
+  subjectId   String?
+  teacherId   String?
+  schedule    String?
+  monthlyFee  Float    @default(0)
+  maxCapacity Int      @default(30)
+  isActive    Boolean  @default(true)
+
+  center      Center   @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  subject     Subject? @relation(fields: [subjectId], references: [id])
+  teacher     Teacher? @relation(fields: [teacherId], references: [id])
+  enrollments Enrollment[]
+  attendances Attendance[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([centerId])
+}
+
+// ─── Enrollments ──────────────────────────────────────────────────────────────
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  studentId String
+  groupId   String
+  startDate DateTime @default(now())
+  endDate   DateTime?
+  isActive  Boolean  @default(true)
+
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, groupId])
+}
+
+// ─── Payments ─────────────────────────────────────────────────────────────────
+
+model Payment {
+  id          String        @id @default(cuid())
+  centerId    String
+  studentId   String
+  amount      Float
+  month       Int
+  year        Int
+  status      PaymentStatus @default(PENDING)
+  method      PaymentMethod @default(CASH)
+  notes       String?
+  paidAt      DateTime?
+
+  center      Center        @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  student     Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  receipt     Receipt?
+
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([centerId])
+  @@index([studentId])
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  LATE
+  PARTIAL
+  CANCELED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHECK
+  ONLINE
+}
+
+// ─── Receipts ─────────────────────────────────────────────────────────────────
+
+model Receipt {
+  id        String   @id @default(cuid())
+  centerId  String
+  paymentId String   @unique
+  number    String
+  fileUrl   String?
+
+  center    Center   @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([centerId])
+}
+
+// ─── Attendance ───────────────────────────────────────────────────────────────
+
+model Attendance {
+  id        String           @id @default(cuid())
+  centerId  String
+  studentId String
+  groupId   String
+  date      DateTime
+  status    AttendanceStatus @default(PRESENT)
+  notes     String?
+
+  center    Center           @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  student   Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  group     Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime         @default(now())
+
+  @@unique([studentId, groupId, date])
+  @@index([centerId])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
