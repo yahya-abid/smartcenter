@@ -26,7 +26,29 @@ export async function GET() {
 
   const groups = await prisma.group.findMany({
     where: { centerId, isActive: true },
-    include: { subject: true, teacher: true, _count: { select: { enrollments: true } } },
+    include: {
+  subject: true,
+  teacher: true,
+  enrollments: {
+    where: {
+      isActive: true,
+    },
+    include: {
+      student: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+        },
+      },
+    },
+  },
+  _count: {
+    select: {
+      enrollments: true,
+    },
+  },
+},
     orderBy: { createdAt: "desc" },
   });
 
